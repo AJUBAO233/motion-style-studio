@@ -1,9 +1,9 @@
 # CLAUDE.md
 
-本项目的主控架构说明、文件速改导航、不可破坏红线及当前开发进度统一维护在 [`AGENTS.md`](./AGENTS.md)。
+本项目的主控架构说明、文件速改索引与不可破坏红线统一维护在 [`AGENTS.md`](./AGENTS.md)。
 
-在修改任何代码或执行任务前，请先阅读：
-1. [`AGENTS.md`](./AGENTS.md) — 全仓库速改地图、核心数据结构、六条红线与跨会话待办清单
-2. [`README.md`](./README.md) — 项目定位与 4 阶段工作流概览
+在修改任何代码或执行部署任务前，请先阅读：
+1. [`AGENTS.md`](./AGENTS.md) — v2 架构速改地图（改什么只读哪一个文件）与六条红线
+2. [`README.md`](./README.md) — v2 工作流概览与 Agent 自动部署/多 CLI 适配手册
 
-完成重要功能迭代后，请同步更新 `AGENTS.md` 中的「第 5 节 · 当前进度与跨会话接力」，确保切换对话或切换任意 AI Agent 时上下文不断层。
+完成前端修改后请运行 `npm run typecheck` 和 `npm run build` 更新 `web/dist/`，并同步更新 `AGENTS.md`。

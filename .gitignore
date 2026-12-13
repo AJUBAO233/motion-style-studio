@@ -1,4 +1,4 @@
-# Local heavy episode projects & media (projects are now created outside this repo)
+# Local heavy episode projects & media (projects are created outside this repo)
 projects/
 out/
 *.mp4
@@ -6,12 +6,15 @@ out/
 *.mkv
 *.webm
 
-# Machine-specific local directory paths
-data/workspace-index.json
+# Build artifacts & dependencies
+node_modules/
+web/dist/
+
+# Personal local data (preferences, custom styles, harvested code kits, workspace paths)
+data/
 
 # Agent & runtime temporary files
 .studio-tmp/
-node_modules/
 *.tmp-*
 *.log
 

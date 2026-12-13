@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-subtle: #f0f0ec;
+  --border: #e3e3dc;
+  --border-strong: #cfcfc6;
+  --text: #141413;
+  --text-muted: #64645e;
+  --accent: #0022ff;
+  --accent-hover: #001bd6;
+  --accent-soft: rgba(0, 34, 255, 0.08);
+  --danger: #d63a2f;
+  --ok: #15803d;
+}
+
+[data-theme="dark"] {
+  --bg: #0f1012;
+  --surface: #17181c;
+  --surface-subtle: #202228;
+  --border: #2a2c34;
+  --border-strong: #3b3e4a;
+  --text: #f2f2ee;
+  --text-muted: #9899a4;
+  --accent: #3b63ff;
+  --accent-hover: #5376ff;
+  --accent-soft: rgba(59, 99, 255, 0.16);
+  --danger: #ef5349;
+  --ok: #22c55e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.studio-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.studio-input {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 7px;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+
+.studio-input:focus {
+  border-color: var(--accent);
+}
+
+.studio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 120ms ease;
+  white-space: nowrap;
+}
+
+.studio-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.studio-btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+  border: 1px solid transparent;
+}
+
+.studio-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.studio-btn-ghost {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.studio-btn-ghost:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
+}
+
+.studio-btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.studio-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+/* 细滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 99px;
+}
