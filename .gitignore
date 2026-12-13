@@ -1,0 +1,23 @@
+# Local heavy episode projects & media (projects are now created outside this repo)
+projects/
+out/
+*.mp4
+*.mov
+*.mkv
+*.webm
+
+# Machine-specific local directory paths
+data/workspace-index.json
+
+# Agent & runtime temporary files
+.studio-tmp/
+node_modules/
+*.tmp-*
+*.log
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
