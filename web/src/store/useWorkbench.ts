@@ -53,6 +53,7 @@ interface WorkbenchState {
   jobRunning: boolean;
   jobEvents: AgentEvent[];
   renderPercent: number | null;
+  lastRenderOutput: { projectId: string; outFile: string; outDir: string } | null;
   unsubJob: (() => void) | null;
 
   // Actions
@@ -85,7 +86,7 @@ const savedModel = (typeof localStorage !== 'undefined' && localStorage.getItem(
 
 export const useWorkbench = create<WorkbenchState>((set, get) => ({
   initialized: false,
-  view: 'studio',
+  view: 'library',
   libraryTab: 'styles',
   theme: savedTheme,
   intakeCollapsed: false,
@@ -111,6 +112,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
   jobRunning: false,
   jobEvents: [],
   renderPercent: null,
+  lastRenderOutput: null,
   unsubJob: null,
 
   notify: (text, tone = 'info') => {
@@ -274,10 +276,18 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
         if (evt.type === 'done') {
           set({ jobRunning: false, unsubJob: null });
           const ok = evt.status === 'done';
+          if (ok && kind === 'render' && evt.outFile && evt.outDir) {
+            const projId = get().activeProjectId;
+            if (projId) {
+              set({ lastRenderOutput: { projectId: projId, outFile: evt.outFile, outDir: evt.outDir } });
+            }
+          }
           get().notify(
             ok
               ? kind === 'render'
-                ? 'MP4 成片渲染完成！'
+                ? evt.outFile
+                  ? `MP4 成片已渲染：${evt.outFile.split(/[\\/]/).pop()}`
+                  : 'MP4 成片渲染完成！'
                 : 'AI 施工任务已完成，可启动或刷新预览'
               : `任务结束（${evt.status || 'failed'}），请展开日志查看详情`,
             ok ? 'ok' : 'error'

@@ -44,6 +44,12 @@ export const api = {
       body: JSON.stringify({ initialPath, title })
     }),
 
+  openFsFolder: (dirPath: string) =>
+    request<{ ok: boolean; path: string }>('/api/fs/open-folder', {
+      method: 'POST',
+      body: JSON.stringify({ dirPath })
+    }),
+
   /* ==================== Projects ==================== */
   listProjects: () => request<{ projects: ProjectEntry[] }>('/api/projects'),
 
@@ -161,10 +167,18 @@ export const api = {
   /* ==================== Agent & Preview ==================== */
   listModels: (refresh = false) => request<{ models: AgyModel[] }>(`/api/agy/models${refresh ? '?refresh=1' : ''}`),
 
+  getPlanBuiltinPrompt: () => request<{ title: string; prompt: string }>('/api/agent/prompts/plan'),
+
   runAgent: (
     projectId: string,
     action: 'plan' | 'build' | 'revise',
-    payload: { model?: string; permissionMode?: PermissionMode; extraInstruction?: string; resume?: boolean }
+    payload: {
+      model?: string;
+      permissionMode?: PermissionMode;
+      extraInstruction?: string;
+      customPlanInstruction?: string;
+      resume?: boolean;
+    }
   ) =>
     request<{ jobId: string; kitSyncedCount?: number; pinCount?: number }>(
       `/api/projects/${encodeURIComponent(projectId)}/agent/${action}`,
@@ -215,6 +229,9 @@ export const api = {
       method: 'POST'
     }),
 
-  startRender: (projectId: string) =>
-    request<{ jobId: string }>(`/api/projects/${encodeURIComponent(projectId)}/render`, { method: 'POST' })
+  startRender: (projectId: string, payload?: { outputDir?: string; fileName?: string }) =>
+    request<{ jobId: string }>(`/api/projects/${encodeURIComponent(projectId)}/render`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {})
+    })
 };

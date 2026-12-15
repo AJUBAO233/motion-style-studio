@@ -2,7 +2,7 @@
  * server/routes/preview.mjs — 单引擎 Remotion Studio 热更新预览与 MP4 渲染路由
  */
 import crypto from 'node:crypto';
-import { sendJson } from '../utils/http.mjs';
+import { sendJson, readJsonBody } from '../utils/http.mjs';
 
 export function createPreviewRouter({ projectStore, remotion, renderStreams }) {
   return async function handlePreview(req, res, { method, pathname }) {
@@ -32,6 +32,7 @@ export function createPreviewRouter({ projectStore, remotion, renderStreams }) {
     }
 
     if (method === 'POST' && action === 'render') {
+      const body = await readJsonBody(req);
       const detail = projectStore.getProjectDetail(projectId);
       const jobId = 'render-' + crypto.randomBytes(4).toString('hex');
       const stream = { events: [], listeners: new Set(), done: false };
@@ -50,6 +51,8 @@ export function createPreviewRouter({ projectStore, remotion, renderStreams }) {
           projectId,
           projectDir: detail.entry.dirPath,
           remotionDir: detail.scan.remotionDir,
+          outputDir: body.outputDir,
+          fileName: body.fileName,
           onEvent: push,
           onDone: (info) => {
             stream.done = true;
@@ -57,7 +60,11 @@ export function createPreviewRouter({ projectStore, remotion, renderStreams }) {
               type: 'done',
               status: info.ok ? 'done' : 'failed',
               exitCode: info.exitCode,
-              text: info.ok ? '成片 MP4 渲染完成！' : `渲染失败：${info.error || `exit ${info.exitCode}`}`
+              outFile: info.outFile,
+              outDir: info.outDir,
+              text: info.ok
+                ? `成片 MP4 渲染完成：${info.outFile}`
+                : `渲染失败：${info.error || `exit ${info.exitCode}`}`
             });
             stream.listeners.clear();
           }

@@ -40,13 +40,13 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenNewProject, onOpenMountPro
       <div className="flex items-center gap-4 min-w-0">
         <div className="flex items-center gap-2.5 shrink-0">
           <div
-            className="w-7 h-7 rounded-md flex items-center justify-center text-white font-black text-xs tracking-tight"
+            className="min-w-7 h-7 px-1 rounded-md flex items-center justify-center text-white font-black text-[10px] tracking-tight"
             style={{ background: 'var(--accent)' }}
           >
-            MD
+            AJU
           </div>
           <div className="leading-tight">
-            <div className="text-[13.5px] font-bold tracking-tight">阿聚动效导演台</div>
+            <div className="text-[13.5px] font-bold tracking-tight">动效工坊</div>
             <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
               Remotion · AI 包装工作台
             </div>

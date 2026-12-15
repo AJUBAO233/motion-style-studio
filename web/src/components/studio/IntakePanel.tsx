@@ -1,15 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
+  Copy,
   FileText,
   Film,
   FolderOpen,
   Image as ImageIcon,
   Play,
   Rocket,
+  RotateCcw,
   Sparkles,
   Subtitles,
   Trash2,
-  Upload
+  Upload,
+  X
 } from 'lucide-react';
 import type { AspectRatio, MediaFile } from '@shared/types';
 import { api } from '@/api/client';
@@ -43,6 +47,20 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onPreviewMedia, onOpen
   const [extraNote, setExtraNote] = useState('');
   const [uploading, setUploading] = useState('');
   const [dragOverBroll, setDragOverBroll] = useState(false);
+  const [planPromptModal, setPlanPromptModal] = useState<{
+    title: string;
+    defaultPrompt: string;
+    draftPrompt: string;
+  } | null>(null);
+  const [savedCustomPlanPrompt, setSavedCustomPlanPrompt] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('motion-studio-custom-plan-prompt') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [loadingPlanPrompt, setLoadingPlanPrompt] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -134,7 +152,22 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onPreviewMedia, onOpen
     }
   };
 
-  const handleRunAgent = async (action: 'plan' | 'build') => {
+  const persistCustomPlanPrompt = (draft: string, defaultPrompt: string) => {
+    const trimmed = draft.trim();
+    const isCustomized = Boolean(trimmed) && trimmed !== defaultPrompt.trim();
+    const nextSaved = isCustomized ? draft : '';
+    setSavedCustomPlanPrompt(nextSaved);
+    try {
+      if (nextSaved) {
+        window.localStorage.setItem('motion-studio-custom-plan-prompt', nextSaved);
+      } else {
+        window.localStorage.removeItem('motion-studio-custom-plan-prompt');
+      }
+    } catch {}
+    return isCustomized ? draft : undefined;
+  };
+
+  const handleRunAgent = async (action: 'plan' | 'build', customPlanInstruction?: string) => {
     if (briefStatus === 'dirty') {
       await persistBrief(brief);
     }
@@ -142,12 +175,13 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onPreviewMedia, onOpen
       const res = await api.runAgent(entry.id, action, {
         model: selectedModel,
         permissionMode,
-        extraInstruction: extraNote.trim()
+        extraInstruction: extraNote.trim(),
+        ...(action === 'plan' && customPlanInstruction ? { customPlanInstruction } : {})
       });
       startJobStream(res.jobId, action);
       notify(
         action === 'plan'
-          ? `已派发 AI 起草编排方案（同步 ${res.kitSyncedCount || 0} 件风格素材）`
+          ? `已按${customPlanInstruction ? '自定义' : '内置「内容驱动分镜」'}指令派发 AI 规划（同步 ${res.kitSyncedCount || 0} 件风格素材）`
           : `已派发 AI 正式施工（同步 ${res.kitSyncedCount || 0} 件风格素材）`,
         'ok'
       );
@@ -158,6 +192,50 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onPreviewMedia, onOpen
 
   const openMedia = (m: MediaFile) => {
     onPreviewMedia({ url: api.fileUrl(entry.id, m.relPath), name: m.name, kind: m.kind });
+  };
+
+  const handleOpenPlanPromptModal = async () => {
+    if (loadingPlanPrompt) return;
+    setLoadingPlanPrompt(true);
+    try {
+      const data = await api.getPlanBuiltinPrompt();
+      setPlanPromptModal({
+        title: data.title,
+        defaultPrompt: data.prompt,
+        draftPrompt: savedCustomPlanPrompt || data.prompt
+      });
+      setCopiedPrompt(false);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '读取内置提示词失败', 'error');
+    } finally {
+      setLoadingPlanPrompt(false);
+    }
+  };
+
+  const handleSavePlanPromptOnly = () => {
+    if (!planPromptModal) return;
+    const custom = persistCustomPlanPrompt(planPromptModal.draftPrompt, planPromptModal.defaultPrompt);
+    setPlanPromptModal(null);
+    notify(custom ? '已保存自定义「先出方案」提示词' : '已恢复为内置默认提示词', 'ok');
+  };
+
+  const handleConfirmPlanPrompt = async () => {
+    if (!planPromptModal || !planPromptModal.draftPrompt.trim()) return;
+    const custom = persistCustomPlanPrompt(planPromptModal.draftPrompt, planPromptModal.defaultPrompt);
+    setPlanPromptModal(null);
+    await handleRunAgent('plan', custom);
+  };
+
+  const handleCopyBuiltinPrompt = async () => {
+    if (!planPromptModal) return;
+    try {
+      await navigator.clipboard.writeText(planPromptModal.draftPrompt);
+      setCopiedPrompt(true);
+      notify('已复制分镜导演提示词', 'ok');
+      window.setTimeout(() => setCopiedPrompt(false), 1800);
+    } catch {
+      notify('复制失败，请手动选中复制', 'error');
+    }
   };
 
   return (
@@ -224,7 +302,7 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onPreviewMedia, onOpen
               onClick={() => handleAspectChange(ar)}
               className={`studio-btn py-1.5 ${entry.aspectRatio === ar ? 'studio-btn-primary' : 'studio-btn-ghost'}`}
             >
-              {ar === '16:9' ? '16:9 横屏长口播' : '9:16 竖屏切片'}
+              {ar === '16:9' ? '16:9横屏' : '9:16竖屏'}
             </button>
           ))}
         </div>
@@ -465,13 +543,13 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onPreviewMedia, onOpen
 
         <div className="grid grid-cols-5 gap-2 pt-0.5">
           <button
-            disabled={jobRunning}
-            onClick={() => handleRunAgent('plan')}
+            disabled={jobRunning || loadingPlanPrompt}
+            onClick={handleOpenPlanPromptModal}
             className="studio-btn studio-btn-ghost col-span-2 py-2"
-            title="先让 AI 输出一份可读的视觉方案 specs/PLAN.md"
+            title="先查看并按需修改内置「内容驱动分镜」导演提示词，确认后再生成 specs/PLAN.md"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            先出方案
+            {loadingPlanPrompt ? '加载中...' : '先出方案'}
           </button>
           <button
             disabled={jobRunning}
@@ -479,10 +557,138 @@ export const IntakePanel: React.FC<IntakePanelProps> = ({ onPreviewMedia, onOpen
             className="studio-btn studio-btn-primary col-span-3 py-2"
           >
             <Rocket className="w-3.5 h-3.5" />
-            {scan.remotionDir ? '重新/继续施工' : '一键开工包装'}
+            生成视频
+          </button>
+        </div>
+
+        <div
+          className="flex items-center justify-between text-[10.5px] pt-0.5"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <span className="truncate">
+            {savedCustomPlanPrompt ? '已自定义「先出方案」导演提示词' : '已内置「内容驱动分镜」导演提示词'}
+          </span>
+          <button
+            type="button"
+            onClick={handleOpenPlanPromptModal}
+            className="shrink-0 font-medium hover:underline cursor-pointer"
+            style={{ color: 'var(--accent)' }}
+          >
+            查看/编辑
           </button>
         </div>
       </section>
+
+      {planPromptModal && (
+        <div
+          onClick={() => setPlanPromptModal(null)}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="studio-card max-w-3xl w-full h-[82vh] flex flex-col overflow-hidden shadow-2xl"
+          >
+            <div
+              className="px-4 py-3 border-b flex items-center justify-between gap-3 shrink-0"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm font-bold truncate">{planPromptModal.title}</span>
+                {planPromptModal.draftPrompt.trim() !== planPromptModal.defaultPrompt.trim() && (
+                  <span
+                    className="text-[10.5px] font-medium px-2 py-0.5 rounded-full shrink-0"
+                    style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    已修改
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {planPromptModal.draftPrompt !== planPromptModal.defaultPrompt && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPlanPromptModal((prev) => (prev ? { ...prev, draftPrompt: prev.defaultPrompt } : null))
+                    }
+                    className="studio-btn studio-btn-ghost px-2.5 py-1 text-xs"
+                    title="恢复为内置默认提示词"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    恢复默认
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCopyBuiltinPrompt}
+                  className="studio-btn studio-btn-ghost px-2.5 py-1 text-xs"
+                >
+                  {copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedPrompt ? '已复制' : '复制'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlanPromptModal(null)}
+                  className="studio-btn studio-btn-ghost w-7 h-7"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="px-4 py-2 border-b text-[11px] shrink-0"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)', color: 'var(--text-muted)' }}
+            >
+              可直接编辑下方提示词；工程投料（文案草稿、SRT 字幕、B-roll 清单、风格灵魂、代码素材库与个人偏好）会在派发时自动附带。
+            </div>
+
+            <div className="flex-1 min-h-0 p-4 flex flex-col">
+              <textarea
+                className="studio-input flex-1 w-full p-3 text-xs leading-relaxed font-mono resize-none"
+                value={planPromptModal.draftPrompt}
+                onChange={(e) =>
+                  setPlanPromptModal((prev) => (prev ? { ...prev, draftPrompt: e.target.value } : null))
+                }
+                placeholder="输入用于生成 specs/PLAN.md 的导演规划提示词..."
+              />
+            </div>
+
+            <div
+              className="px-4 py-3 border-t flex items-center justify-between gap-3 shrink-0"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                {planPromptModal.draftPrompt.length} 字符
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPlanPromptModal(null)}
+                  className="studio-btn studio-btn-ghost px-3 py-1.5 text-xs"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePlanPromptOnly}
+                  className="studio-btn studio-btn-ghost px-3 py-1.5 text-xs"
+                >
+                  仅保存提示词
+                </button>
+                <button
+                  type="button"
+                  disabled={jobRunning || !planPromptModal.draftPrompt.trim()}
+                  onClick={handleConfirmPlanPrompt}
+                  className="studio-btn studio-btn-primary px-4 py-1.5 text-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  确认并开始出方案
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 };

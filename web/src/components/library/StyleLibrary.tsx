@@ -15,6 +15,7 @@ export const StyleLibrary: React.FC = () => {
     refreshStyles,
     activeProject,
     refreshActiveProject,
+    setView,
     notify
   } = useWorkbench();
 
@@ -64,6 +65,7 @@ export const StyleLibrary: React.FC = () => {
         stylePackName: activeStyle.name
       });
       await refreshActiveProject();
+      setView('studio');
       notify(`已将当前工程风格切换为「${activeStyle.name}」`, 'ok');
     } catch (e) {
       notify(e instanceof Error ? e.message : '应用失败', 'error');
@@ -164,7 +166,7 @@ export const StyleLibrary: React.FC = () => {
             title="粘贴 StylePack JSON 导入新风格"
           >
             <Plus className="w-3 h-3" />
-            导入 JSON
+            导入模板
           </button>
         </div>
 

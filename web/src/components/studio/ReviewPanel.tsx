@@ -10,8 +10,6 @@ interface ReviewPanelProps {
   onDistillCandidates: (items: DistillCandidate[]) => void;
 }
 
-const CATEGORIES = ['构图', '动效', 'B-roll', '字幕', '配色', '文案'];
-
 export const ReviewPanel: React.FC<ReviewPanelProps> = ({ onHarvestCandidates, onDistillCandidates }) => {
   const {
     activeProject,
@@ -23,8 +21,6 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ onHarvestCandidates, o
     notify
   } = useWorkbench();
 
-  const [timeSec, setTimeSec] = useState('0');
-  const [category, setCategory] = useState('构图');
   const [note, setNote] = useState('');
   const [extraNote, setExtraNote] = useState('');
   const [analyzing, setAnalyzing] = useState<'harvest' | 'distill' | null>(null);
@@ -48,13 +44,13 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ onHarvestCandidates, o
     if (!note.trim()) return;
     const pin: ReviewPin = {
       id: 'pin-' + Math.random().toString(36).slice(2, 10),
-      timeSec: Math.max(0, Number(timeSec) || 0),
-      category,
+      timeSec: 0,
+      category: '',
       note: note.trim(),
       status: 'open',
       createdAt: new Date().toISOString()
     };
-    const next = [...reviewPins, pin].sort((a, b) => a.timeSec - b.timeSec);
+    const next = [...reviewPins, pin];
     setNote('');
     await savePins(next);
   };
@@ -154,42 +150,10 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ onHarvestCandidates, o
 
       {/* Add Pin Form */}
       <form onSubmit={handleAddPin} className="p-3 border-b space-y-2" style={{ borderColor: 'var(--border)' }}>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-[10.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
-              秒数 (sec)
-            </label>
-            <input
-              type="number"
-              step="0.1"
-              min="0"
-              className="studio-input w-full px-2 py-1 text-xs font-mono"
-              value={timeSec}
-              onChange={(e) => setTimeSec(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="block text-[10.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
-              问题类别
-            </label>
-            <select
-              className="studio-input w-full px-2 py-1 text-xs"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
         <textarea
           rows={2}
           className="studio-input w-full p-2 text-xs resize-none"
-          placeholder="写下这一秒怎么改，例如：提示词卡片字体再大两号、进场早 0.3 秒..."
+          placeholder="写下修改意见，例如：提示词卡片字体再大两号、进场早 0.3 秒..."
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
@@ -205,10 +169,10 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ onHarvestCandidates, o
           <div className="text-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
             看预览发现哪里不满意？
             <br />
-            记下秒数和想法，打包一次让 AI 精准改完。
+            记下修改意见，打包一次让 AI 精准改完。
           </div>
         ) : (
-          reviewPins.map((pin) => {
+          reviewPins.map((pin, idx) => {
             const done = pin.status === 'resolved';
             return (
               <div
@@ -226,13 +190,15 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ onHarvestCandidates, o
                     ) : (
                       <Circle className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
                     )}
-                    <span>{formatSec(pin.timeSec)}</span>
-                    <span
-                      className="font-sans font-medium px-1.5 py-0.2 rounded text-[10px]"
-                      style={{ background: 'var(--surface)', color: 'var(--text-muted)' }}
-                    >
-                      {pin.category}
-                    </span>
+                    <span>{pin.timeSec > 0 ? formatSec(pin.timeSec) : `批注 #${idx + 1}`}</span>
+                    {pin.category ? (
+                      <span
+                        className="font-sans font-medium px-1.5 py-0.2 rounded text-[10px]"
+                        style={{ background: 'var(--surface)', color: 'var(--text-muted)' }}
+                      >
+                        {pin.category}
+                      </span>
+                    ) : null}
                   </button>
                   <button
                     onClick={() => handleDeletePin(pin.id)}

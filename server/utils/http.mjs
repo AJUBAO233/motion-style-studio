@@ -78,6 +78,22 @@ export function streamRequestToFile(req, destFile) {
   });
 }
 
+function pipeFileStream(req, res, filePath, options) {
+  const stream = fs.createReadStream(filePath, options);
+  const cleanup = () => {
+    if (!stream.destroyed) stream.destroy();
+  };
+  res.once('close', cleanup);
+  req.once('aborted', cleanup);
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    if (!res.writableEnded) res.end();
+  });
+  stream.pipe(res);
+}
+
 export function serveFileWithRange(req, res, filePath, cacheControl = 'no-cache') {
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -111,7 +127,7 @@ export function serveFileWithRange(req, res, filePath, cacheControl = 'no-cache'
       'Content-Type': contentType,
       'Cache-Control': cacheControl
     });
-    fs.createReadStream(filePath, { start, end }).pipe(res);
+    pipeFileStream(req, res, filePath, { start, end });
     return;
   }
 
@@ -121,7 +137,7 @@ export function serveFileWithRange(req, res, filePath, cacheControl = 'no-cache'
     'Accept-Ranges': 'bytes',
     'Cache-Control': cacheControl
   });
-  fs.createReadStream(filePath).pipe(res);
+  pipeFileStream(req, res, filePath);
 }
 
 export function initSse(res) {

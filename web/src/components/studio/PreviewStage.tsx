@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { Clapperboard, ExternalLink, Film, FolderOpen, Play, Square, Trash2 } from 'lucide-react';
+import { Clapperboard, ExternalLink, Film, FolderOpen, FolderSearch, Play, Square, Trash2, X } from 'lucide-react';
 import { api } from '@/api/client';
 import { useWorkbench } from '@/store/useWorkbench';
 import { formatBytes } from '@/utils/svgSanitizer';
+
+function formatStamp(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+}
+
+function joinLocalPath(dir: string, file: string): string {
+  const sep = dir.includes('/') && !dir.includes('\\') ? '/' : '\\';
+  const trimmed = dir.replace(/[\\/]+$/, '');
+  return trimmed ? `${trimmed}${sep}${file}` : file;
+}
 
 interface PreviewStageProps {
   onPreviewMedia: (media: { url: string; name: string; kind: 'video' | 'image' }) => void;
@@ -17,14 +29,22 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({ onPreviewMedia }) =>
     jobRunning,
     activeJobKind,
     renderPercent,
+    lastRenderOutput,
     startJobStream,
     notify
   } = useWorkbench();
 
   const [starting, setStarting] = useState(false);
+  const [renderModalOpen, setRenderModalOpen] = useState(false);
+  const [renderDir, setRenderDir] = useState('');
+  const [renderName, setRenderName] = useState('');
+  const [pickingDir, setPickingDir] = useState(false);
+  const [submittingRender, setSubmittingRender] = useState(false);
 
   if (!activeProject) return null;
   const { entry, scan } = activeProject;
+  const defaultOutDir = joinLocalPath(entry.dirPath, 'out');
+  const storageKey = `mds_render_dir_${entry.id}`;
 
   const handleStartPreview = async () => {
     setStarting(true);
@@ -45,13 +65,55 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({ onPreviewMedia }) =>
     notify('已停止实时预览服务', 'info');
   };
 
-  const handleRenderMp4 = async () => {
+  const openRenderModal = () => {
+    let savedDir = '';
     try {
-      const { jobId } = await api.startRender(entry.id);
-      startJobStream(jobId, 'render');
-      notify('已开始渲染最终 MP4 成片', 'ok');
+      savedDir = localStorage.getItem(storageKey) || '';
+    } catch {}
+    const safeBase = entry.name.replace(/[<>:"/\\|?*]+/g, '_').trim() || 'episode';
+    setRenderDir(savedDir || defaultOutDir);
+    setRenderName(`${safeBase}_${formatStamp()}`);
+    setRenderModalOpen(true);
+  };
+
+  const handlePickRenderDir = async () => {
+    setPickingDir(true);
+    try {
+      const res = await api.pickFolder(renderDir || defaultOutDir, '选择 MP4 导出文件夹');
+      if (!res.cancelled && res.path) {
+        setRenderDir(res.path);
+      }
     } catch (e) {
-      notify(e instanceof Error ? e.message : '启动渲染失败', 'error');
+      notify(e instanceof Error ? e.message : '打开系统文件夹选择器失败', 'error');
+    } finally {
+      setPickingDir(false);
+    }
+  };
+
+  const normalizedRenderFileName = (() => {
+    const trimmed = renderName.trim() || 'episode';
+    return /\.mp4$/i.test(trimmed) ? trimmed : `${trimmed}.mp4`;
+  })();
+
+  const handleConfirmRender = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetDir = renderDir.trim() || defaultOutDir;
+    setSubmittingRender(true);
+    try {
+      try {
+        localStorage.setItem(storageKey, targetDir);
+      } catch {}
+      const { jobId } = await api.startRender(entry.id, {
+        outputDir: targetDir,
+        fileName: normalizedRenderFileName
+      });
+      setRenderModalOpen(false);
+      startJobStream(jobId, 'render');
+      notify(`已开始渲染 -> ${normalizedRenderFileName}`, 'ok');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '启动渲染失败', 'error');
+    } finally {
+      setSubmittingRender(false);
     }
   };
 
@@ -119,7 +181,7 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({ onPreviewMedia }) =>
 
           <button
             disabled={jobRunning || !scan.remotionDir}
-            onClick={handleRenderMp4}
+            onClick={openRenderModal}
             className="studio-btn studio-btn-ghost px-3 py-1.5"
           >
             <Clapperboard className="w-3.5 h-3.5" />
@@ -213,15 +275,136 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({ onPreviewMedia }) =>
           )}
         </div>
 
-        <button
-          onClick={() => api.openFolder(entry.id, 'out').catch(() => api.openFolder(entry.id).catch(() => {}))}
-          className="text-[11px] flex items-center gap-1 hover:underline cursor-pointer shrink-0"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <FolderOpen className="w-3 h-3" />
-          打开 out/
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          {lastRenderOutput && lastRenderOutput.projectId === entry.id && (
+            <button
+              onClick={() => api.openFsFolder(lastRenderOutput.outDir).catch(() => {})}
+              className="text-[11px] flex items-center gap-1 hover:underline cursor-pointer"
+              style={{ color: 'var(--accent)' }}
+              title={lastRenderOutput.outFile}
+            >
+              <FolderOpen className="w-3 h-3" />
+              打开导出位置 ({lastRenderOutput.outFile.split(/[\\/]/).pop()})
+            </button>
+          )}
+          <button
+            onClick={() => api.openFolder(entry.id, 'out').catch(() => api.openFolder(entry.id).catch(() => {}))}
+            className="text-[11px] flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <FolderOpen className="w-3 h-3" />
+            打开 out/
+          </button>
+        </div>
       </div>
+
+      {/* Render Output Settings Modal */}
+      {renderModalOpen && (
+        <div
+          onClick={() => !submittingRender && setRenderModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="studio-card w-full max-w-md shadow-2xl overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
+              <div>
+                <h3 className="text-sm font-bold">导出 / 渲染 MP4</h3>
+                <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  自定义输出文件夹与文件名，避开被其他软件占用的旧文件
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submittingRender}
+                onClick={() => setRenderModalOpen(false)}
+                className="studio-btn studio-btn-ghost w-7 h-7"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmRender} className="p-4 space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold mb-1">成片文件名</label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    className="studio-input flex-1 px-3 py-2 text-xs font-mono"
+                    placeholder="例如：EP03_终版"
+                    value={renderName}
+                    onChange={(e) => setRenderName(e.target.value)}
+                    autoFocus
+                  />
+                  {!/\.mp4$/i.test(renderName.trim()) && (
+                    <span
+                      className="text-xs font-mono px-2 py-2 rounded border shrink-0"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface-subtle)', color: 'var(--text-muted)' }}
+                    >
+                      .mp4
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold">保存位置（文件夹）</label>
+                  {renderDir !== defaultOutDir && (
+                    <button
+                      type="button"
+                      onClick={() => setRenderDir(defaultOutDir)}
+                      className="text-[11px] hover:underline cursor-pointer"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      恢复默认 out/
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    className="studio-input flex-1 px-3 py-2 text-xs font-mono"
+                    placeholder="点击右侧选择文件夹"
+                    value={renderDir}
+                    onChange={(e) => setRenderDir(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    disabled={pickingDir}
+                    onClick={handlePickRenderDir}
+                    className="studio-btn studio-btn-ghost px-3 py-1.5 shrink-0"
+                  >
+                    <FolderSearch className="w-3.5 h-3.5" />
+                    {pickingDir ? '打开中...' : '选择…'}
+                  </button>
+                </div>
+                <div className="text-[11px] font-mono mt-1.5 break-all" style={{ color: 'var(--text-muted)' }}>
+                  完整输出路径：{joinLocalPath(renderDir.trim() || defaultOutDir, normalizedRenderFileName)}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t flex items-center justify-end gap-2" style={{ borderColor: 'var(--border)' }}>
+                <button
+                  type="button"
+                  disabled={submittingRender}
+                  onClick={() => setRenderModalOpen(false)}
+                  className="studio-btn studio-btn-ghost px-3.5 py-1.5"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingRender}
+                  className="studio-btn studio-btn-primary px-4 py-1.5"
+                >
+                  <Clapperboard className="w-3.5 h-3.5" />
+                  {submittingRender ? '正在启动...' : '开始渲染 MP4'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

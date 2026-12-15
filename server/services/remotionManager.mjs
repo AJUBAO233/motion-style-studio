@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
-import { ensureDir, readJsonSafe } from '../utils/fs.mjs';
+import { ensureDir, readJsonSafe, sanitizeFileName } from '../utils/fs.mjs';
 
 function killProcessTree(pid) {
   if (!pid) return;
@@ -181,34 +181,70 @@ export function createRemotionManager(rootDir) {
     return getStatus(projectId);
   }
 
-  function startRender({ jobId, projectId, projectDir, remotionDir, onEvent, onDone }) {
+  function buildRenderArgs(pkg, outFile) {
+    const script = String(pkg?.scripts?.render || '').trim();
+    const targets = [];
+    const flags = [];
+
+    if (script && !/[&|;]/.test(script)) {
+      const tokens = script.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+      const cleaned = tokens.map((t) => t.replace(/^["']|["']$/g, ''));
+      const renderIdx = cleaned.findIndex((t) => t === 'render');
+      if (renderIdx !== -1) {
+        for (const tok of cleaned.slice(renderIdx + 1)) {
+          if (tok.startsWith('-')) {
+            flags.push(tok);
+          } else if (!/\.(mp4|mov|webm|mkv)$/i.test(tok)) {
+            targets.push(tok);
+          }
+        }
+      }
+    }
+
+    if (targets.length === 0) targets.push('MainVideo');
+    if (flags.length === 0) flags.push('--codec=h264', '--crf=17');
+    return ['render', ...targets, outFile, ...flags];
+  }
+
+  function startRender({ jobId, projectId, projectDir, remotionDir, outputDir, fileName, onEvent, onDone }) {
     if (!remotionDir) {
       throw new Error('当前工程未找到 Remotion 目录，请先正式开工生成代码。');
     }
 
     const workDir = path.join(projectDir, remotionDir);
-    const outDir = path.join(projectDir, 'out');
+    const cleanDir = String(outputDir || '').trim();
+    const outDir = cleanDir ? path.resolve(cleanDir) : path.join(projectDir, 'out');
     ensureDir(outDir);
+
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
-    const outFile = path.join(outDir, `成片_${stamp}.mp4`);
+    const rawName = String(fileName || '').trim();
+    const sanitized = rawName ? sanitizeFileName(rawName, `成片_${stamp}`) : `成片_${stamp}`;
+    const safeName = /\.mp4$/i.test(sanitized) ? sanitized : `${sanitized}.mp4`;
+    const outFile = path.join(outDir, safeName);
 
     const isWin = process.platform === 'win32';
     const pkg = readJsonSafe(path.join(workDir, 'package.json'), {});
+    const remotionArgs = buildRenderArgs(pkg, outFile);
+    const localCli = path.join(workDir, 'node_modules', '@remotion', 'cli', 'remotion-cli.js');
+
     let cmd;
     let args;
-    if (pkg.scripts && pkg.scripts.render) {
-      cmd = isWin ? 'npm.cmd' : 'npm';
-      args = ['run', 'render'];
+    let useShell = false;
+    if (fs.existsSync(localCli)) {
+      cmd = process.execPath;
+      args = [localCli, ...remotionArgs];
     } else {
       cmd = isWin ? 'npx.cmd' : 'npx';
-      args = ['remotion', 'render', outFile, '--codec=h264', '--crf=17'];
+      const quoteWin = (s) => (/[\s"&|<>^]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s);
+      args = isWin ? ['remotion', ...remotionArgs].map(quoteWin) : ['remotion', ...remotionArgs];
+      useShell = isWin;
     }
 
-    onEvent({ type: 'status', text: `开始渲染 MP4：在 ${remotionDir}/ 执行 ${cmd} ${args.join(' ')}` });
+    onEvent({ type: 'status', text: `开始渲染 MP4 -> ${outFile}` });
 
     const proc = spawn(cmd, args, {
       cwd: workDir,
-      shell: isWin,
+      shell: useShell,
       windowsHide: true,
       env: { ...process.env }
     });
@@ -231,11 +267,11 @@ export function createRemotionManager(rootDir) {
     proc.stderr.on('data', handleChunk);
     proc.on('close', (code) => {
       renders.delete(jobId);
-      onDone({ ok: code === 0, exitCode: code, outDir });
+      onDone({ ok: code === 0, exitCode: code, outDir, outFile });
     });
     proc.on('error', (err) => {
       renders.delete(jobId);
-      onDone({ ok: false, error: err.message });
+      onDone({ ok: false, error: err.message, outDir, outFile });
     });
 
     return jobId;

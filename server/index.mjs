@@ -5,6 +5,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { sendJson, readJsonBody, serveFileWithRange } from './utils/http.mjs';
@@ -87,6 +88,20 @@ const server = http.createServer(async (req, res) => {
         title: body.title || '选择视频工程存放文件夹'
       });
       return sendJson(res, 200, picked);
+    }
+
+    if (method === 'POST' && pathname === '/api/fs/open-folder') {
+      const body = await readJsonBody(req);
+      const rawDir = String(body.dirPath || '').trim();
+      if (!rawDir) throw new Error('请提供要打开的文件夹路径');
+      const target = path.resolve(rawDir);
+      if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+        throw new Error(`文件夹不存在：${target}`);
+      }
+      if (process.platform === 'win32') {
+        spawn('explorer.exe', [target], { detached: true, stdio: 'ignore' }).unref();
+      }
+      return sendJson(res, 200, { ok: true, path: target });
     }
 
     if (pathname.startsWith('/api/')) {

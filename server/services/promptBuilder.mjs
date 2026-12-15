@@ -117,19 +117,73 @@ function buildContextHeader({ detail, stylePack, kitManifest, preferences }) {
 }
 
 /**
- * 任务 1（可选）：先输出一份简洁可读的视觉编排思路 specs/PLAN.md
+ * 任务 1（先出方案）：内置「内容驱动 · Agent 友好型分镜表」导演提示词
  */
-export function buildPlanPrompt({ detail, stylePack, kitManifest, preferences, extraInstruction }) {
+export const PLAN_BUILTIN_PROMPT = [
+  '## 内置导演规划指令（内容驱动 · Agent 友好型分镜表）',
+  '',
+  '你现在担任本期口播视频的**首席内容理解官 + 动效包装导演**。你的唯一产出是把一份结构清晰、可直接驱动下游 Remotion 编程 Agent 高质量施工的分镜方案写入 `specs/PLAN.md`（本阶段**只做规划与分镜，不写代码**）。',
+  '',
+  '### 核心创作铁律（必须贯穿全片）',
+  '1. **先彻底读懂内容，再动笔设计画面**：在构思任何动效之前，必须先通读已投料的全部素材（文案草稿 `specs/BRIEF.md`、SRT 字幕时间轴、已命名的 B-roll 清单、主口播时长、StylePack 风格灵魂、代码素材库与导演偏好），拆清本片讲了什么、叙事主线如何推进、观众在每一段的核心认知需求是什么。',
+  '2. **动效、包装与动画必须绝对服务于内容（两大核心目标）**：',
+  '   - **动效、包装与动画的核心目标：一是为了让观众更好地理解视频内容，二是为了完播率让观众留下来看完。**',
+  '   - 严禁“为了炫技而堆特效”、严禁无意义的满屏乱闪或遮挡核心主体/人脸；',
+  '   - 每一个视觉包装（冲击大字、信息画布、逻辑图示、对比卡片、荧光划线/圈注、贴纸盖章、B-roll 窗口、转场）都必须明确服务于上述两大目标之一或兼具两者：**要么降低认知门槛、帮观众更快听懂和记住内容，要么在注意力易流失处提供视觉钩子、画面刷新感与情绪牵引，把观众留下来看完**；',
+  '   - 当抽象概念、流程步骤、数据对比或高光金句出现时，用精准的视觉隐喻与图形动画把它“具象化”；当口播本身情绪饱满、表达直白时，敢于做减法。',
+  '3. **节奏编排必须绝对服务于内容**：',
+  '   - 依据口播信息密度、情绪起伏与叙事转折编排**有呼吸感的松紧曲线**（开场钩子、痛点反转、结论爆发处提速给重拳；逻辑铺垫、故事共情、过渡衔接处主动留白克制，回归干净人像 + 轻量关键词贴片）；',
+  '   - 给复杂图示、关键数据和完整贴屏原文留足肉眼可读的停留时长，严禁信息还没看完就匆忙切走。',
+  '4. **不设死板模板，忠于风格灵魂且善用积木**：',
+  '   - 绝不套用僵化的固定三态或死板坐标框——全屏爆发、画中画、风格化信息画布、B-roll 窗口还是纯人像克制留白，全部由内容情绪与画幅比例决定；',
+  '   - 同类元素优先复用 `specs/template-kit/` 中已沉淀的组件/SVG 以保证频道一致性与零幻觉；遇到本片独有的比喻、流程图或创意镜头，在守住 `specs/DESIGN_TOKENS.json` 配色、质感与动效手感的前提下大胆设计全新定制动画。',
+  '5. **重点原文零篡改**：文案草稿中出现、但口播里没念全的完整提示词、代码片段、步骤清单或精确数据，必须在对应分镜中标明**原样上屏文本**，供施工 Agent 原封不动渲染。',
+  '',
+  '### `specs/PLAN.md` 必须包含的四个模块（方便导演审阅 & 下游 Agent 直接施工）',
+  '',
+  '#### 一、视频内容深度拆解与节奏总纲',
+  '- **核心命题与观众收获**：用 2~3 句话提炼本片主旨、受众痛点/爽点与最终要记住的核心认知。',
+  '- **叙事结构与情绪节奏曲线**：按起承转合列出全片章节（含起止秒数），明确标注每段的**信息密度**、**情绪张力**与**视觉策略（做加法重包装 / 做减法轻留白）**。',
+  '- **全片视觉与动画克制准则**：针对本期内容定下 3~5 条具体视觉抓手（例如：哪类信息统一用什么动画语言表达、全片哪 2~3 个高光时刻给满视觉冲击）。',
+  '',
+  '#### 二、B-roll 调度与重点原文映射表',
+  '- **已命名 B-roll 调度清单**：逐一列出每个 B-roll 文件路径、建议切入/切出秒数、服务的口播论点，以及贴合本风格的窗口/相框/转场包装方式（若无独立 B-roll 则写明以纯风格化动效与图示承载）。',
+  '- **必须原样上屏的重点原文**：从 `specs/BRIEF.md` 提取需要精准呈现的提示词、代码、清单或数字，标明对应分镜编号与建议停留时长。',
+  '',
+  '#### 三、Agent 友好型逐镜分镜表（核心施工蓝图）',
+  '按连续时间轴拆分为若干镜头/视觉段落（覆盖全片、时间无缝衔接），每个镜头统一写清以下 6 项，确保下游 Remotion 编程 Agent 读完即可无歧义编码：',
+  '- **镜头编号与时间锚点**：如 `S01 · [0.00s - 4.20s] (约第 0 - 126 帧 @30fps)` + 对应口播锚点句/关键词',
+  '- **节奏定位与内容目标（Why）**：标注该镜属于哪种节拍（开场强钩子 / 情绪铺垫留白 / 概念可视化 / 对比论证 / 案例实证 / 金句重击 / 收口总结），并写清**为什么要这样包装（如何帮助观众更好理解内容，或如何拉住注意力、提升完播率）**',
+  '- **画面构图与视觉主体**：描述人像（A-roll）与图形/画布/B-roll 的空间关系、视觉重心与留白安排（结合目标画幅 16:9 或 9:16 避开字幕与安全区）',
+  '- **动效、动画与转场设计**：写明入场动画、停留微动/口播卡点、退场与下一镜的衔接方式（体现本风格动效手感，紧扣口播重音）',
+  '- **上屏文字 / 原文内容**：精确列出主标题、角标、关键词或原样贴屏原文（标清哪些词需高亮/划线/强调）',
+  '- **复用积木 / 定制组件 & B-roll**：明确写出优先 `import` 的 `specs/template-kit/` 文件名、需新建的定制动画组件思路（组件名 + 核心动效机制），以及切入的 B-roll 路径',
+  '',
+  '#### 四、给下游 Remotion 施工 Agent 的落地备忘',
+  '- **场景与组件拆分建议**：建议的 `src/scenes/` 与 `src/components/` 模块划分，方便后续按审片打点精准局部改稿。',
+  '- **音画与技术红线提醒**：确保 A-roll 人声音画全程严丝合缝不断层、媒体通过 `staticFile(...)` 稳定加载、近水平 SVG 荧光笔/手绘滤镜必须添加 `filterUnits="userSpaceOnUse"`。'
+].join('\n');
+
+export function buildPlanPrompt({
+  detail,
+  stylePack,
+  kitManifest,
+  preferences,
+  extraInstruction,
+  customPlanInstruction
+}) {
+  const planDirective =
+    typeof customPlanInstruction === 'string' && customPlanInstruction.trim()
+      ? customPlanInstruction.trim()
+      : PLAN_BUILTIN_PROMPT;
+
   return [
-    '# 任务：为本期口播视频起草高张力的动效包装方案（写入 `specs/PLAN.md`）',
+    '# 任务：先深度理解本期视频内容，再输出「内容驱动 · Agent 友好型」动效包装分镜表（写入 `specs/PLAN.md`）',
     '',
     buildContextHeader({ detail, stylePack, kitManifest, preferences }),
     '',
     extraInstruction ? `## 8. 导演本轮特别要求\n${extraInstruction}\n` : '',
-    '## 执行要求',
-    '1. 充分吸收上述文案草稿、SRT 字幕、B-roll 语义文件名、StylePack 与素材库，构思一套像顶流 B 站 / YouTube 知识区一样有呼吸感、有记忆点的动效编排方案。',
-    '2. **不设固定三态或死板坐标模板**：哪里该全屏冲击大字、哪里该口播轻贴片、哪里该切风格化信息画布、哪里该弹出你命名的 B-roll 窗口，全部由内容情绪决定！',
-    '3. 请把清晰的分段视觉方案写入 `specs/PLAN.md`（按时间段写清：口播要点、画面构思、复用的 kit 组件或新设计元素、插入哪个 B-roll、重点贴屏原文），不要写代码。'
+    planDirective
   ]
     .filter(Boolean)
     .join('\n');
@@ -148,7 +202,9 @@ export function buildProductionPrompt({ detail, stylePack, kitManifest, preferen
     '',
     buildContextHeader({ detail, stylePack, kitManifest, preferences }),
     '',
-    hasPlan ? '## 补充参考\n- 工程中已存在 `specs/PLAN.md`，请先阅读并作为核心编排参考。\n' : '',
+    hasPlan
+      ? '## 补充参考（内容驱动分镜表）\n- 工程中已存在 `specs/PLAN.md`（包含视频内容拆解、节奏总纲与逐镜分镜表），请**先完整阅读**，严格围绕每个镜头的内容目标、节奏松紧、上屏原文、B-roll 切入点与组件拆分建议进行 Remotion 编码实现。\n'
+      : '',
     extraInstruction ? `## 8. 导演本轮特别要求\n${extraInstruction}\n` : '',
     '## 工程与创作硬要求',
     `1. **工程目录与画幅**：所有 Remotion 代码放在 \`${remotionDir}/\` 下；目标画幅 **${dims}**，30fps。如果 \`${remotionDir}/node_modules\` 尚未安装依赖，请先执行 \`npm install\`。`,
@@ -166,13 +222,23 @@ export function buildProductionPrompt({ detail, stylePack, kitManifest, preferen
 }
 
 /**
+ * 格式化单条审片批注（兼容历史带秒数/分类的批注与纯文字批注）
+ */
+function formatPinLine(pin, idx, boldMeta = false) {
+  const tags = [];
+  if (Number(pin.timeSec) > 0) tags.push(`${Number(pin.timeSec).toFixed(2)}s`);
+  if (pin.category) tags.push(pin.category);
+  const meta = tags.length > 0 ? `[${tags.join(' | ')}]` : '';
+  if (!meta) return `${idx + 1}. ${pin.note}`;
+  return boldMeta ? `${idx + 1}. **${meta}** ${pin.note}` : `${idx + 1}. ${meta} ${pin.note}`;
+}
+
+/**
  * 任务 3：审片打点续聊精准改稿
  */
 export function buildRevisionPrompt({ detail, stylePack, pins, preferences, extraInstruction }) {
   const remotionDir = detail.scan.remotionDir || 'remotion';
-  const pinLines = (pins || [])
-    .map((p, idx) => `${idx + 1}. **[${Number(p.timeSec || 0).toFixed(2)}s | ${p.category || '综合'}]** ${p.note}`)
-    .join('\n');
+  const pinLines = (pins || []).map((p, idx) => formatPinLine(p, idx, true)).join('\n');
 
   return [
     '# 任务：按审片打点批注进行精准局部改稿',
@@ -197,9 +263,7 @@ export function buildRevisionPrompt({ detail, stylePack, pins, preferences, extr
  * 任务 4：从本片改稿批注中提炼长期个人习惯候选（严格 JSON 输出）
  */
 export function buildDistillPreferencesPrompt({ projectName, stylePack, pins, existingPreferences }) {
-  const pinSummary = (pins || [])
-    .map((p, i) => `${i + 1}. [${Number(p.timeSec || 0).toFixed(2)}s | ${p.category || '综合'}] ${p.note}`)
-    .join('\n');
+  const pinSummary = (pins || []).map((p, i) => formatPinLine(p, i, false)).join('\n');
 
   const existingSummary = (existingPreferences || [])
     .map((p) => `- [${p.scope === 'style' ? '风格' : '全局'}] ${p.title}：${p.rule}`)

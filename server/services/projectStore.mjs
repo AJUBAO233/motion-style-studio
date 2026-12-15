@@ -365,7 +365,7 @@ export function createProjectStore(rootDir, styleStore) {
     const clean = (Array.isArray(pins) ? pins : []).map((p) => ({
       id: p.id || 'pin-' + crypto.randomBytes(4).toString('hex'),
       timeSec: Number(p.timeSec || 0),
-      category: String(p.category || '构图').trim(),
+      category: String(p.category || '').trim(),
       note: String(p.note || '').trim(),
       status: p.status === 'resolved' ? 'resolved' : 'open',
       createdAt: p.createdAt || new Date().toISOString()

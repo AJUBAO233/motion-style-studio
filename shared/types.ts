@@ -214,6 +214,8 @@ export interface AgentEvent {
   durationSeconds?: number;
   percent?: number;
   exitCode?: number;
+  outFile?: string;
+  outDir?: string;
   ts?: number;
 }
 

@@ -4,6 +4,7 @@
 import { sendJson, readJsonBody, initSse, extractJsonCandidates } from '../utils/http.mjs';
 import { sanitizeSvgServer } from '../services/styleStore.mjs';
 import {
+  PLAN_BUILTIN_PROMPT,
   buildPlanPrompt,
   buildProductionPrompt,
   buildRevisionPrompt,
@@ -19,6 +20,13 @@ export function createAgentRouter({ projectStore, styleStore, prefStore, agy, re
       const force = urlObj.searchParams.get('refresh') === '1';
       const models = await agy.listModels(force);
       return sendJson(res, 200, { models });
+    }
+
+    if (method === 'GET' && pathname === '/api/agent/prompts/plan') {
+      return sendJson(res, 200, {
+        title: '「先出方案」内置导演提示词（内容驱动 · Agent 友好型分镜表）',
+        prompt: PLAN_BUILTIN_PROMPT
+      });
     }
 
     // 统一 SSE 流（兼容 agy 任务与 Remotion 渲染任务）
@@ -81,7 +89,8 @@ export function createAgentRouter({ projectStore, styleStore, prefStore, agy, re
         stylePack,
         kitManifest: kitSync.manifest,
         preferences,
-        extraInstruction: body.extraInstruction || ''
+        extraInstruction: body.extraInstruction || '',
+        customPlanInstruction: typeof body.customPlanInstruction === 'string' ? body.customPlanInstruction : ''
       });
       const job = agy.startJob({
         projectId,
